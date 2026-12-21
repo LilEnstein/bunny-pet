@@ -56,14 +56,14 @@ jobs:
         with: { name: "shots-${{ matrix.what }}", path: shots }
   result:
     # the "result" branch holds the last dmg and what the runs above saw
-    needs: [test, build, look]
-    if: always() && github.ref == 'refs/heads/main'
+    needs: [test, build, look, release]
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with: { path: out }
       - run: |
-          cd out && echo "test ${{ needs.test.result }}, build ${{ needs.build.result }}, look ${{ needs.look.result }}" > status.txt
+          cd out && echo "test ${{ needs.test.result }}, build ${{ needs.build.result }}, look ${{ needs.look.result }}, release ${{ needs.release.result }}" > status.txt
           git init -q -b result && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "$GITHUB_SHA"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" result
@@ -76,3 +76,5 @@ jobs:
         with: { name: dmg }
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release create "$GITHUB_REF_NAME" Be-Bong.dmg -R "$GITHUB_REPOSITORY" --title "Bé Bông $GITHUB_REF_NAME" --notes "Tải Be-Bong.dmg, mở ra và kéo Bé Bông vào Applications."
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -O got.dmg && cmp got.dmg Be-Bong.dmg
