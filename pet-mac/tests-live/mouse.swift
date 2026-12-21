@@ -31,6 +31,7 @@ func type(_ s: String) {
     for c in s {
         let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)!
         var u = Array(String(c).utf16)
+        e.flags = [] // else it inherits Cmd from a shortcut just before
         e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u)
         e.post(tap: .cghidEventTap); usleep(20_000)
     }
@@ -90,7 +91,7 @@ if let p = panel() {
     for _ in 1...20 { wheel(1) }
     type("abc"); key(0, .maskCommand); type("Nhớ uống nước nha!"); usleep(1_200_000); shot("changed")
     let s = saved(); print(s)
-    check("colour and sentence saved, Cmd+A works", s.contains("20\tNhớ uống nước nha!") || s.contains("16\tNhớ uống nước nha!"))
+    check("colour and sentence saved, Cmd+A works", s.contains("20\tNhớ uống nước nha!") )
     key(53); usleep(500_000)
     check("Esc closes it", panel() == nil)
 }
