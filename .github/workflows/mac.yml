@@ -6,36 +6,73 @@ on:
   workflow_dispatch:
 permissions: { contents: write }
 jobs:
-  build:
+  test:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: cd pet-mac && cargo test
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
       - run: bash pet-mac/build.sh
-      - name: Install from the dmg like a person would, run it and look
-        run: |
+      - uses: actions/upload-artifact@v4
+        with: { name: dmg, path: pet-mac/dist/Be-Bong.dmg }
+  look:
+    # installs from the dmg like a person would, then runs it
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix: { what: [acts, mouse] }
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: dmg }
+      - run: |
           mkdir -p shots
-          hdiutil attach pet-mac/dist/Be-Bong.dmg
-          open "/Volumes/Be Bong"; sleep 5; screencapture -x shots/dmg.png || true
+          hdiutil attach Be-Bong.dmg
           cp -R "/Volumes/Be Bong/Be Bong.app" /Applications/
-          osascript -e 'tell application "Finder" to close every window' || true
-          "/Applications/Be Bong.app/Contents/MacOS/be-bong" --demo --seconds 70 > shots/log.txt 2>&1 &
-          pid=$!
-          for i in $(seq 10 30); do sleep 2; screencapture -x "shots/$i.png" || true; done
-          ps -o %cpu,rss -p $pid >> shots/log.txt || true
-          code=0; wait $pid || code=$?
-          echo "exit $code" >> shots/log.txt; cat shots/log.txt
-          exit $code
-      - name: Keep the result on the "result" branch
-        if: always()
+      - if: matrix.what == 'acts'
         run: |
-          mkdir out && cp -R shots out/ || true
-          cp pet-mac/dist/Be-Bong.dmg out/ || true
-          cd out && git init -q -b result && git add -A
+          open "/Volumes/Be Bong"; sleep 5; screencapture -x shots/dmg.png
+          osascript -e 'tell application "Finder" to close every window' || true
+          "/Applications/Be Bong.app/Contents/MacOS/be-bong" --demo --seconds 70 > shots/acts.txt 2>&1 &
+          pid=$!
+          for i in $(seq 10 30); do sleep 2; screencapture -x "shots/$i.png"; done
+          ps -o %cpu,rss -p $pid >> shots/acts.txt || true
+          code=0; wait $pid || code=$?
+          echo "exit $code" >> shots/acts.txt; exit $code
+      - if: matrix.what == 'mouse'
+        run: |
+          swiftc -o mouse pet-mac/tests-live/mouse.swift
+          "/Applications/Be Bong.app/Contents/MacOS/be-bong" --demo > shots/app.txt 2>&1 &
+          sleep 3; ./mouse 2>&1 | tee shots/mouse.txt; exit ${PIPESTATUS[0]}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "shots-${{ matrix.what }}", path: shots }
+  result:
+    # the "result" branch holds the last dmg and what the runs above saw
+    needs: [test, build, look]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out }
+      - run: |
+          cd out && echo "test ${{ needs.test.result }}, build ${{ needs.build.result }}, look ${{ needs.look.result }}" > status.txt
+          git init -q -b result && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "$GITHUB_SHA"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" result
-      - name: Release
-        if: startsWith(github.ref, 'refs/tags/')
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "$GITHUB_REF_NAME" pet-mac/dist/Be-Bong.dmg --title "Bé Bông $GITHUB_REF_NAME" --notes "Tải Be-Bong.dmg, mở ra và kéo Bé Bông vào Applications."
+  release:
+    needs: [test, look]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dmg }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" Be-Bong.dmg -R "$GITHUB_REPOSITORY" --title "Bé Bông $GITHUB_REF_NAME" --notes "Tải Be-Bong.dmg, mở ra và kéo Bé Bông vào Applications."

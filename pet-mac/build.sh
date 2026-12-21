@@ -15,5 +15,5 @@ cp package/be-bong.icns "$app/Resources/"
 plutil -lint "$app/Info.plist"
 codesign --force --sign - "dist/Be Bong.app"   # ad hoc: Apple chips refuse unsigned code
 codesign --verify --strict "dist/Be Bong.app"
-python3 -m venv target/venv && target/venv/bin/pip -q install dmgbuild==1.6.5
+python3 -m venv target/venv && target/venv/bin/pip -q install dmgbuild==1.6.7
 target/venv/bin/dmgbuild -s package/dmg.py "Be Bong" dist/Be-Bong.dmg
