@@ -1,0 +1,41 @@
+name: mac
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd pet-mac && cargo test
+      - run: bash pet-mac/build.sh
+      - name: Install from the dmg like a person would, run it and look
+        run: |
+          mkdir -p shots
+          hdiutil attach pet-mac/dist/Be-Bong.dmg
+          open "/Volumes/Be Bong"; sleep 5; screencapture -x shots/dmg.png || true
+          cp -R "/Volumes/Be Bong/Be Bong.app" /Applications/
+          osascript -e 'tell application "Finder" to close every window' || true
+          "/Applications/Be Bong.app/Contents/MacOS/be-bong" --demo --seconds 70 > shots/log.txt 2>&1 &
+          pid=$!
+          for i in $(seq 10 30); do sleep 2; screencapture -x "shots/$i.png" || true; done
+          ps -o %cpu,rss -p $pid >> shots/log.txt || true
+          code=0; wait $pid || code=$?
+          echo "exit $code" >> shots/log.txt; cat shots/log.txt
+          exit $code
+      - name: Keep the result on the "result" branch
+        if: always()
+        run: |
+          mkdir out && cp -R shots out/ || true
+          cp pet-mac/dist/Be-Bong.dmg out/ || true
+          cd out && git init -q -b result && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "$GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" result
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" pet-mac/dist/Be-Bong.dmg --title "Bé Bông $GITHUB_REF_NAME" --notes "Tải Be-Bong.dmg, mở ra và kéo Bé Bông vào Applications."
