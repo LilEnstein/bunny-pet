@@ -21,6 +21,7 @@ const PAD: f64 = 16.0;
 struct Open {
     win: Retained<NSPanel>,
     pet: usize,
+    right: bool, // of the pet
     slider: Retained<NSSlider>,
     words: Retained<NSTextField>,
     changed: Option<Instant>,
@@ -253,6 +254,11 @@ impl Tune {
         Tune { button, on: 0, seen: None, open: None, hands }
     }
 
+    /// Which side of this pet its open panel is on: true = right.
+    pub fn side(&self, id: usize) -> Option<bool> {
+        self.open.as_ref().filter(|o| o.pet == id).map(|o| o.right)
+    }
+
     /// Is the user at this pet's button or panel? Then it should not walk off.
     pub fn busy_with(&self, id: usize) -> bool {
         (self.seen.is_some() && self.on == id) || self.open.as_ref().is_some_and(|o| o.pet == id)
@@ -407,7 +413,7 @@ impl App {
         let y = (b.pet.y as f64 - size.height).min(line - size.height - 8.0).max(top + 32.0);
         win.setFrameTopLeftPoint(NSPoint::new(x.max(l + 8.0), main_height(mtm) - y));
         let slider: Retained<NSSlider> = slider.into_super();
-        self.tune.open = Some(Open { win: win.clone(), pet: id, slider, words: words.clone(), changed: None, say: false });
+        self.tune.open = Some(Open { win: win.clone(), pet: id, right: x > px, slider, words: words.clone(), changed: None, say: false });
         self.tune.seen = None;
         self.tune.button.orderOut(None);
         win.makeKeyAndOrderFront(None);

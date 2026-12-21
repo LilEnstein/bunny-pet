@@ -44,7 +44,7 @@ func wheel(_ n: Int32) {
 }
 func saved() -> String {
     let p = Process(), out = Pipe()
-    p.launchPath = "/usr/bin/defaults"; p.arguments = ["read", "local.bebongpet", "pets"]; p.standardOutput = out
+    p.launchPath = "/usr/bin/defaults"; p.arguments = ["export", "local.bebongpet", "-"]; p.standardOutput = out
     p.launch(); p.waitUntilExit()
     return String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)!
 }

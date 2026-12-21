@@ -563,7 +563,12 @@ impl App {
                     b.bubble = None;
                 } else {
                     let size = w.frame().size;
-                    let want = b.pet.x as f64 - size.width / 2.0;
+                    // over the head, or to the side away from the open panel
+                    let want = b.pet.x as f64 - match self.tune.side(b.id) {
+                        Some(true) => size.width - 22.0,
+                        Some(false) => 22.0,
+                        None => size.width / 2.0,
+                    };
                     let x = want.max(l + 4.0).min((r - size.width - 4.0).max(l + 4.0));
                     if let Some(v) = w.contentView().and_then(|v| v.downcast::<BubbleView>().ok()) {
                         let tail = (b.pet.x as f64 - x).max(18.0).min(size.width - 18.0);
