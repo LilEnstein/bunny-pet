@@ -15,6 +15,7 @@ Dùng được trên macOS 11 trở lên, chip Apple và Intel.
 ## Chơi với Bé Bông
 
 - Bấm: bé làm nũng, e thẹn hoặc bắn tim.
+- Trỏ chuột vào bé một chút: hiện nút tròn bên cạnh. Bấm vào để đổi màu (lăn chuột), gõ câu bạn muốn bé nói, hoặc cất bớt khi có nhiều hơn một bé.
 - Giữ và kéo: nhấc bé đi, thả ra thì bé rơi xuống.
 - Bấm đúp: thêm một bé thỏ, tối đa 6.
 - Chuột phải vào bé, hoặc bấm hình thỏ trên thanh menu: to lên, nhỏ lại, ẩn tạm, tự chạy khi mở máy, tắt.

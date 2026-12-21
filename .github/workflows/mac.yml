@@ -1,83 +1,75 @@
 name: mac
 on:
   push:
-    branches: [main, tune]
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 permissions: { contents: write }
 jobs:
   test:
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - run: cd pet-mac && cargo test
-  build:
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - run: bash pet-mac/build.sh
-      - uses: actions/upload-artifact@v4
-        with: { name: dmg, path: pet-mac/dist/Be-Bong.dmg }
-  look:
-    # installs from the dmg like a person would, then runs it
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix: { what: [acts, mouse] }
-    runs-on: macos-latest
+    runs-on: ubuntu-latest # the pet itself is plain code; only its windows need a Mac
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: dmg }
-      - run: |
-          mkdir -p shots
-          hdiutil attach Be-Bong.dmg
-          cp -R "/Volumes/Be Bong/Be Bong.app" /Applications/
-      - if: matrix.what == 'acts'
+      - run: cd pet-mac && cargo test
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash pet-mac/build.sh
+      - name: Install from the dmg like a person would
         run: |
+          mkdir -p shots
+          hdiutil attach pet-mac/dist/Be-Bong.dmg
           open "/Volumes/Be Bong"; sleep 5; screencapture -x shots/dmg.png
+          cp -R "/Volumes/Be Bong/Be Bong.app" /Applications/
           osascript -e 'tell application "Finder" to close every window' || true
+          swiftc -o mouse pet-mac/tests-live/mouse.swift
+      - name: Mouse and keyboard
+        timeout-minutes: 3
+        run: |
+          app="/Applications/Be Bong.app/Contents/MacOS/be-bong"
+          "$app" --demo > shots/app.txt 2>&1 &
+          sleep 3; ./mouse 2>&1 | tee shots/mouse.txt; code=${PIPESTATUS[0]}
+          pkill be-bong; sleep 1
+          "$app" --seconds 10 >> shots/app.txt 2>&1 &
+          sleep 5; ./mouse --again 2>&1 | tee -a shots/mouse.txt; again=${PIPESTATUS[0]}
+          sleep 7; exit $((code + again))
+      - name: Every act
+        if: always()
+        timeout-minutes: 3
+        run: |
           "/Applications/Be Bong.app/Contents/MacOS/be-bong" --demo --seconds 70 > shots/acts.txt 2>&1 &
           pid=$!
           for i in $(seq 10 30); do sleep 2; screencapture -x "shots/$i.png"; done
-          ps -o %cpu,rss -p $pid >> shots/acts.txt || true
           code=0; wait $pid || code=$?
           echo "exit $code" >> shots/acts.txt; exit $code
-      - if: matrix.what == 'mouse'
-        run: |
-          swiftc -o mouse pet-mac/tests-live/mouse.swift
-          "/Applications/Be Bong.app/Contents/MacOS/be-bong" --demo > shots/app.txt 2>&1 &
-          sleep 3; ./mouse 2>&1 | tee shots/mouse.txt; code=${PIPESTATUS[0]}
-          pkill be-bong; sleep 1
-          "/Applications/Be Bong.app/Contents/MacOS/be-bong" --seconds 10 >> shots/app.txt 2>&1 &
-          sleep 5; ./mouse --again 2>&1 | tee -a shots/mouse.txt; again=${PIPESTATUS[0]}; exit $((code + again))
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "shots-${{ matrix.what }}", path: shots }
-  result:
-    # the "result" branch holds the last dmg and what the runs above saw
-    needs: [test, build, look, release]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { path: out }
-      - run: |
-          cd out && echo "test ${{ needs.test.result }}, build ${{ needs.build.result }}, look ${{ needs.look.result }}, release ${{ needs.release.result }}" > status.txt
-          git init -q -b result && git add -A
-          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "$GITHUB_SHA"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" result
+        with: { name: mac, path: "shots\npet-mac/dist/Be-Bong.dmg" }
   release:
-    needs: [test, look]
+    needs: [test, mac]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: dmg }
+        with: { name: mac }
       - env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "$GITHUB_REF_NAME" Be-Bong.dmg -R "$GITHUB_REPOSITORY" --title "Bé Bông $GITHUB_REF_NAME" --notes "Tải Be-Bong.dmg, mở ra và kéo Bé Bông vào Applications."
-      - env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -O got.dmg && cmp got.dmg Be-Bong.dmg
+        run: |
+          mv pet-mac/dist/Be-Bong.dmg .
+          gh release create "$GITHUB_REF_NAME" Be-Bong.dmg -R "$GITHUB_REPOSITORY" --title "Bé Bông $GITHUB_REF_NAME" --notes "Tải Be-Bong.dmg, mở ra và kéo Bé Bông vào Applications."
+          gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -O got.dmg && cmp got.dmg Be-Bong.dmg
+  result:
+    # the "result" branch holds the last dmg and what the run above saw
+    needs: [test, mac, release]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: mac, path: out }
+      - run: |
+          cd out && echo "test ${{ needs.test.result }}, mac ${{ needs.mac.result }}, release ${{ needs.release.result }}" > status.txt
+          git init -q -b result && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "$GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" result
