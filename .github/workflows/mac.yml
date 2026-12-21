@@ -14,7 +14,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: cd pet-mac && cargo test
   mac:
-    runs-on: macos-latest
+    # releases are tried on an Intel Mac, everyday pushes on an Apple one, so both kinds get their turn
+    runs-on: ${{ startsWith(github.ref, 'refs/tags/') && 'macos-15-intel' || 'macos-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
