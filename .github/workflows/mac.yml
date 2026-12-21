@@ -1,7 +1,7 @@
 name: mac
 on:
   push:
-    branches: [main]
+    branches: [main, tune]
     tags: ["v*"]
   workflow_dispatch:
 permissions: { contents: write }
@@ -50,7 +50,10 @@ jobs:
         run: |
           swiftc -o mouse pet-mac/tests-live/mouse.swift
           "/Applications/Be Bong.app/Contents/MacOS/be-bong" --demo > shots/app.txt 2>&1 &
-          sleep 3; ./mouse 2>&1 | tee shots/mouse.txt; exit ${PIPESTATUS[0]}
+          sleep 3; ./mouse 2>&1 | tee shots/mouse.txt; code=${PIPESTATUS[0]}
+          pkill be-bong; sleep 1
+          "/Applications/Be Bong.app/Contents/MacOS/be-bong" --seconds 10 >> shots/app.txt 2>&1 &
+          sleep 5; ./mouse --again 2>&1 | tee -a shots/mouse.txt; again=${PIPESTATUS[0]}; exit $((code + again))
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "shots-${{ matrix.what }}", path: shots }

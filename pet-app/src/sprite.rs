@@ -1,5 +1,5 @@
 //! The pixel pet. A frame is a small key; pixels are premultiplied BGRA. The art of each pet is in its own file.
-use crate::skin::Skin;
+use crate::{custom, skin::Skin};
 
 #[cfg(any(not(feature = "solo"), feature = "bunny"))]
 #[path = "bunny.rs"]
@@ -58,8 +58,8 @@ impl Frame {
     pub const REST: Frame = Frame { legs: Legs::Stand, eyes: Eyes::Open, body: (0, 0), rig: 0, spin: None, look: (0, 0), shadow: 100, thread: false, act: Act::None, tick: 0 };
 }
 
-/// Pixels of the frame, `s` screen pixels per sprite pixel: (GW*s) × (GH*s) premultiplied BGRA.
-pub fn render(skin: &Skin, f: Frame, s: i32) -> Vec<u8> {
+/// Pixels of the frame in the user's colour, `s` screen pixels per sprite pixel: (GW*s) × (GH*s) premultiplied BGRA.
+pub fn render(skin: &Skin, f: Frame, hue: u8, s: i32) -> Vec<u8> {
     let (w, h) = (GW * s, GH * s);
     let mut px = vec![0u8; (w * h * 4) as usize];
     // the shadow lies under the spider, so it goes in first and is not part of the grid
@@ -74,7 +74,9 @@ pub fn render(skin: &Skin, f: Frame, s: i32) -> Vec<u8> {
     let g = (skin.grid)(f);
     for gy in 0..GH {
         for gx in 0..GW {
-            let Some(c) = (skin.colour)(g[(gy * GW + gx) as usize]) else { continue };
+            let key = g[(gy * GW + gx) as usize];
+            let Some(c) = (skin.colour)(key) else { continue };
+            let c = if skin.keep.contains(&key) { c } else { custom::tint(c, hue) };
             for y in gy * s..(gy + 1) * s {
                 let at = ((y * w + gx * s) * 4) as usize;
                 for p in px[at..at + (s * 4) as usize].chunks_mut(4) {
@@ -136,7 +138,7 @@ mod tests {
 
     #[test]
     fn pixels_are_premultiplied_and_scaled() {
-        let px = render(PETS[0], Frame::REST, 3);
+        let px = render(PETS[0], Frame::REST, 0, 3);
         assert_eq!(px.len(), (GW * 3 * GH * 3 * 4) as usize);
         assert!(px.chunks(4).all(|c| c[..3].iter().all(|v| *v <= c[3])));
         assert_eq!(px[3], 0, "corner stays transparent, so clicks pass through");

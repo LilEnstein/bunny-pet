@@ -1,6 +1,8 @@
+use crate::custom::{self, Custom};
 use crate::pet::{Floor, Pet, Rng, State};
 use crate::skin::{self, Line};
 use crate::sprite::{self, Act, Frame};
+use crate::tune::Tune;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, Sel};
@@ -18,31 +20,33 @@ const SIZES: (i32, i32) = (2, 7); // points per sprite pixel
 const BUBBLE_SECS: f32 = 2.6;
 
 /// One pet: its window, picture and bubble. Positions are in points from the top left of the main screen, y down.
-struct Buddy {
-    id: usize,
-    pet: Pet,
-    size: i32,
+pub struct Buddy {
+    pub id: usize,
+    pub pet: Pet,
+    pub size: i32,
+    pub custom: Custom,
     win: Retained<NSPanel>,
     layer: Retained<CALayer>,
-    shown: Option<Frame>,
+    shown: Option<(u8, Frame)>,
     at: Option<(i32, i32)>,
-    press: Option<((f64, f64), bool)>, // mouse down here, and whether it became a drag
-    bubble: Option<(Retained<NSPanel>, Instant)>,
-    hover: Option<Instant>,
+    pub press: Option<((f64, f64), bool)>, // mouse down here, and whether it became a drag
+    bubble: Option<(Retained<NSPanel>, Instant, f32)>, // since when and for how long
+    pub hover: Option<Instant>,
     greeted: Option<Instant>,
 }
 
-struct App {
-    mtm: MainThreadMarker,
-    buddies: Vec<Buddy>,
-    pictures: HashMap<Frame, Retained<NSImage>>,
+pub struct App {
+    pub mtm: MainThreadMarker,
+    pub buddies: Vec<Buddy>,
+    pictures: HashMap<(u8, Frame), Retained<NSImage>>,
+    pub tune: Tune,
     rng: Rng,
     next_id: usize,
     last: Instant,
     start: Instant,
     limit: Option<f32>,
     demo: Option<usize>,
-    hidden: bool,
+    pub hidden: bool,
     act_at: Instant,
     chat_at: Instant,
     said: &'static str,
@@ -54,7 +58,7 @@ struct App {
 thread_local!(static APP: RefCell<Option<App>> = const { RefCell::new(None) });
 
 /// Run with the app state. AppKit may call back in while we hold it (ordering a window, say): then nothing happens.
-fn with(f: impl FnOnce(&mut App)) {
+pub fn with(f: impl FnOnce(&mut App)) {
     APP.with(|c| {
         if let Ok(mut slot) = c.try_borrow_mut() {
             if let Some(a) = slot.as_mut() {
@@ -150,9 +154,8 @@ define_class!(
         #[unsafe(method(remove:))]
         fn remove(&self, _s: Option<&AnyObject>) {
             with(|a| {
-                if a.buddies.len() > 1 {
-                    a.buddies.pop().unwrap().close();
-                }
+                let last = a.buddies.len() - 1;
+                a.remove(last);
             });
         }
         #[unsafe(method(bigger:))]
@@ -199,17 +202,17 @@ fn ink() -> Retained<NSColor> {
 }
 
 /// Height of the main screen, to turn AppKit's y (up from its bottom) into ours (down from its top) and back.
-fn main_height(mtm: MainThreadMarker) -> f64 {
+pub fn main_height(mtm: MainThreadMarker) -> f64 {
     NSScreen::screens(mtm).firstObject().map_or(0.0, |s| s.frame().size.height)
 }
 
-fn cursor(mtm: MainThreadMarker) -> (f64, f64) {
+pub fn cursor(mtm: MainThreadMarker) -> (f64, f64) {
     let p = NSEvent::mouseLocation();
     (p.x, main_height(mtm) - p.y)
 }
 
 /// Each screen as (left, right, top, line the pets stand on): the line is the Dock's top edge, or the screen's bottom.
-fn floors(mtm: MainThreadMarker) -> Vec<(f64, f64, f64, f64)> {
+pub fn floors(mtm: MainThreadMarker) -> Vec<(f64, f64, f64, f64)> {
     let h = main_height(mtm);
     // shortcut: pets use the whole width at the Dock's height; the Dock's own width needs Accessibility
     NSScreen::screens(mtm)
@@ -242,7 +245,7 @@ fn picture(px: &[u8], w: i32, h: i32) -> Option<Retained<NSImage>> {
 }
 
 /// A clear, borderless panel that never takes the focus, on every desktop, above the Dock.
-fn panel(mtm: MainThreadMarker, size: NSSize) -> Retained<NSPanel> {
+pub fn panel(mtm: MainThreadMarker, size: NSSize) -> Retained<NSPanel> {
     let win = NSPanel::initWithContentRect_styleMask_backing_defer(
         NSPanel::alloc(mtm), NSRect::new(NSPoint::new(0.0, 0.0), size),
         NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel, NSBackingStoreType::Buffered, false,
@@ -276,24 +279,24 @@ impl Buddy {
         win.setContentView(Some(&view));
         let mut pet = Pet::new(x, y);
         pet.lively = skin::now().lively;
-        Buddy { id, pet, size, win, layer, shown: None, at: None, press: None, bubble: None, hover: None, greeted: None }
+        Buddy { id, pet, size, win, layer, shown: None, custom: Custom::default(), at: None, press: None, bubble: None, hover: None, greeted: None }
     }
 
     fn close(&mut self) {
         self.win.close();
-        if let Some((w, _)) = self.bubble.take() {
+        if let Some((w, ..)) = self.bubble.take() {
             w.close();
         }
     }
 
     /// Top left of the picture, feet on the pet's own point.
-    fn origin(&self) -> (f64, f64) {
+    pub fn origin(&self) -> (f64, f64) {
         let s = self.size as f32;
         ((self.pet.x - sprite::GW as f32 * s / 2.0).round() as f64, (self.pet.y - (sprite::FEET as f32 + self.pet.hop()) * s).round() as f64)
     }
 
-    fn say(&mut self, mtm: MainThreadMarker, text: &str) {
-        if let Some((w, _)) = self.bubble.take() {
+    pub fn say(&mut self, mtm: MainThreadMarker, text: &str) {
+        if let Some((w, ..)) = self.bubble.take() {
             w.close();
         }
         let label = NSTextField::labelWithString(&NSString::from_str(&text.to_uppercase()), mtm);
@@ -310,12 +313,13 @@ impl Buddy {
         view.addSubview(&label);
         win.setContentView(Some(&view));
         win.setAlphaValue(0.0);
-        self.bubble = Some((win, Instant::now()));
+        self.bubble = Some((win, Instant::now(), BUBBLE_SECS + text.chars().count().saturating_sub(24) as f32 * 0.06));
     }
 
-    /// Say a line and play its act; true if the act is played.
+    /// Say a line, or the user's own sentence in its place, and play the line's act; true if the act is played.
     fn say_line(&mut self, mtm: MainThreadMarker, line: Line) -> bool {
-        self.say(mtm, line.0);
+        let own = self.custom.words.clone();
+        self.say(mtm, if own.is_empty() { line.0 } else { &own });
         self.pet.perform(line.1)
     }
 
@@ -386,6 +390,35 @@ impl App {
         if self.hidden {
             self.hide();
         }
+        self.save();
+    }
+
+    /// Put one away; the last one stays.
+    pub fn remove(&mut self, i: usize) {
+        if self.buddies.len() > 1 {
+            self.buddies.remove(i).close();
+            self.save();
+        }
+    }
+
+    /// Everyone's colour and sentence, for the next start.
+    pub fn save(&self) {
+        let text = custom::save(self.buddies.iter().map(|b| &b.custom));
+        unsafe { NSUserDefaults::standardUserDefaults().setObject_forKey(Some(&NSString::from_str(&text)), ns_string!("pets")) };
+    }
+
+    /// The pets of last time.
+    fn restore(&mut self) {
+        let text = NSUserDefaults::standardUserDefaults().stringForKey(ns_string!("pets")).map_or(String::new(), |s| s.to_string());
+        for (i, c) in custom::load(&text).into_iter().take(MAX_PETS).enumerate() {
+            if i > 0 {
+                self.spawn(None);
+            }
+            if let Some(b) = self.buddies.get_mut(i) {
+                b.custom = c;
+            }
+        }
+        self.save();
     }
 
     fn resize(&mut self, by: i32) {
@@ -413,7 +446,7 @@ impl App {
         for b in &mut self.buddies {
             if self.hidden {
                 b.win.orderOut(None);
-                if let Some((w, _)) = b.bubble.take() {
+                if let Some((w, ..)) = b.bubble.take() {
                     w.close();
                 }
             }
@@ -461,6 +494,9 @@ impl App {
         CATransaction::begin();
         CATransaction::setDisableActions(true); // no fades between pictures
         for b in &mut self.buddies {
+            if self.tune.busy_with(b.id) {
+                b.pet.hold();
+            }
             let s = b.size as f32;
             let Some(&(l, r, _, line)) = floor_at(&all, b.pet.x) else { continue };
             let half = sprite::GW as f32 * s / 2.0;
@@ -499,14 +535,15 @@ impl App {
             }
             // picture
             let f = b.pet.frame();
-            if b.shown != Some(f) {
-                let img = self.pictures.entry(f).or_insert_with(|| {
+            let hue = b.custom.hue;
+            if b.shown != Some((hue, f)) {
+                let img = self.pictures.entry((hue, f)).or_insert_with(|| {
                     // one point per sprite pixel; the layer enlarges it
-                    picture(&sprite::render(skin::now(), f, 1), sprite::GW, sprite::GH).unwrap_or_else(|| NSImage::new())
+                    picture(&sprite::render(skin::now(), f, hue, 1), sprite::GW, sprite::GH).unwrap_or_else(|| NSImage::new())
                 });
                 let img: &AnyObject = img;
                 unsafe { b.layer.setContents(Some(img)) };
-                b.shown = Some(f);
+                b.shown = Some((hue, f));
             }
             let at = (ox as i32, oy as i32);
             if b.at != Some(at) {
@@ -518,9 +555,10 @@ impl App {
                 }
             }
             // bubble: pops in, follows, fades
-            if let Some((w, born)) = b.bubble.as_ref() {
+            if let Some((w, born, secs)) = b.bubble.as_ref() {
+                let secs = *secs;
                 let t = born.elapsed().as_secs_f32();
-                if t > BUBBLE_SECS {
+                if t > secs {
                     w.close();
                     b.bubble = None;
                 } else {
@@ -535,7 +573,7 @@ impl App {
                     }
                     let top = oy + (skin::now().top * b.size) as f64 - size.height;
                     w.setFrameTopLeftPoint(NSPoint::new(x, h - top));
-                    w.setAlphaValue((t / 0.12).min((BUBBLE_SECS - t) / 0.25).clamp(0.0, 1.0) as f64);
+                    w.setAlphaValue((t / 0.12).min((secs - t) / 0.25).clamp(0.0, 1.0) as f64);
                     if !w.isVisible() {
                         w.orderFrontRegardless();
                     }
@@ -543,6 +581,12 @@ impl App {
             }
         }
         CATransaction::commit();
+        self.hover_button();
+        // pictures of colours nobody wears any more
+        if self.pictures.len() > 600 {
+            let worn: Vec<u8> = self.buddies.iter().map(|b| b.custom.hue).collect();
+            self.pictures.retain(|k, _| worn.contains(&k.0));
+        }
     }
 
     /// Now and then an act without a word, and every minute or two a line. Full-screen apps have their own
@@ -581,7 +625,7 @@ impl App {
 }
 
 /// The screen a pet is on, or the nearest one if its screen was unplugged.
-fn floor_at(all: &[(f64, f64, f64, f64)], x: f32) -> Option<&(f64, f64, f64, f64)> {
+pub fn floor_at(all: &[(f64, f64, f64, f64)], x: f32) -> Option<&(f64, f64, f64, f64)> {
     let far = |f: &(f64, f64, f64, f64)| (f.0 - x as f64).max(x as f64 - f.1).max(0.0);
     all.iter().min_by(|a, b| far(a).total_cmp(&far(b)))
 }
@@ -609,10 +653,21 @@ fn build_menu(mtm: MainThreadMarker, target: &Target) -> Retained<NSMenu> {
     menu
 }
 
+/// Never seen, as the app has no menu bar of its own, but it makes Cmd+C, V, X, A and Z work in the text field.
+fn edit_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
+    let (bar, edit, top) = (NSMenu::new(mtm), NSMenu::new(mtm), NSMenuItem::new(mtm));
+    for (title, action, key) in [("Undo", sel!(undo:), "z"), ("Cut", sel!(cut:), "x"), ("Copy", sel!(copy:), "c"), ("Paste", sel!(paste:), "v"), ("Select All", sel!(selectAll:), "a")] {
+        unsafe { edit.addItemWithTitle_action_keyEquivalent(&NSString::from_str(title), Some(action), &NSString::from_str(key)) };
+    }
+    top.setSubmenu(Some(&edit));
+    bar.addItem(&top);
+    bar
+}
+
 /// The face for the menu bar.
 fn face() -> Option<Retained<NSImage>> {
     let (x0, y0, side) = skin::now().face;
-    let art = sprite::render(skin::now(), Frame::REST, 1);
+    let art = sprite::render(skin::now(), Frame::REST, 0, 1);
     let mut px = Vec::new();
     // each pixel twice, so it stays crisp when the bar shrinks it
     for y in 0..side * 2 {
@@ -652,6 +707,7 @@ pub fn run() {
             mtm,
             buddies: vec![first],
             pictures: HashMap::new(),
+            tune: Tune::new(mtm),
             rng: Rng::new(seed),
             next_id: 1,
             last: now,
@@ -667,6 +723,10 @@ pub fn run() {
             _target: target,
         })
     });
+    if !args.iter().any(|a| a == "--demo") {
+        with(|a| a.restore());
+    }
+    app.setMainMenu(Some(&edit_menu(mtm)));
     let block = RcBlock::new(|_: std::ptr::NonNull<NSTimer>| with(|a| a.tick()));
     let timer = unsafe { NSTimer::timerWithTimeInterval_repeats_block(1.0 / 60.0, true, &block) };
     // common modes: it keeps moving while a menu is open

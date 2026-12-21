@@ -25,11 +25,13 @@ pub struct Skin {
     pub smallest: &'static str,
     pub bigger: &'static str,
     pub smaller: &'static str,
-    pub lively: bool, // hops instead of walking and plays acts, also between lines
+    pub lively: bool, // hops instead of walking, uses no silk, and plays acts, also between lines
     pub rope: [u8; 3], // BGR
     pub web: bool,     // a web shows where the strand sticks
     pub grid: fn(Frame) -> Vec<u8>,
     pub colour: fn(u8) -> Option<[u8; 4]>,
+    pub keep: &'static [u8], // grid colours the colour slider leaves alone
+    pub hue: u16,            // of its main colour, in degrees: where the slider starts
     pub top: i32, // sprite row above which the bubble sits
     pub face: (i32, i32, i32), // in the 1× sprite, for the tray icon: left, top, side
 }
@@ -99,6 +101,8 @@ static SPIDER: Skin = Skin {
     web: true,
     grid: sprite::spider::grid,
     colour: sprite::spider::colour,
+    keep: b"KWS",
+    hue: 352,
     top: 11,
     face: sprite::spider::FACE,
 };
@@ -144,6 +148,8 @@ static PIG: Skin = Skin {
     web: false,
     grid: sprite::pig::grid,
     colour: sprite::pig::colour,
+    keep: b"KWYS",
+    hue: 341,
     top: 11,
     face: sprite::pig::FACE,
 };
@@ -199,6 +205,8 @@ static BUNNY: Skin = Skin {
     web: false,
     grid: sprite::bunny::grid,
     colour: sprite::bunny::colour,
+    keep: b"WHhYyGDdLRrVT", // hearts, stars, jewel, carrot, tears
+    hue: 340,
     top: 4,
     face: sprite::bunny::FACE,
 };

@@ -3,6 +3,8 @@
 //! It asks for no permissions: no Accessibility, no keyboard, no screen recording.
 //!
 //! `--demo` plays every act in turn, `--seconds N` quits after N seconds.
+#[path = "../../pet-app/src/custom.rs"]
+mod custom;
 #[path = "../../pet-app/src/pet.rs"]
 #[allow(dead_code)] // swings and perches are Windows only
 mod pet;
@@ -15,6 +17,8 @@ mod sprite;
 
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(target_os = "macos")]
+mod tune;
 
 fn main() {
     #[cfg(target_os = "macos")]

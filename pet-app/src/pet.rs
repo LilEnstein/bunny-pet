@@ -67,7 +67,7 @@ pub struct Pet {
     /// A jump's landing point and when it is due; None while just falling.
     pub aim: Option<(f32, f32, f32)>,
     pub swing: Option<Swing>,
-    pub lively: bool, // hops instead of walking, plays acts
+    pub lively: bool, // hops instead of walking, plays acts, uses no silk
     pub act: Act,     // played while idle
     pub act_t: f32,
 }
@@ -105,9 +105,24 @@ impl Pet {
     }
 
     pub fn set(&mut self, s: State) {
+        // a hopper has no silk to hang on
+        let s = if s == State::Hang && self.lively { State::Idle } else { s };
         if s != self.state {
             self.state = s;
             self.t = 0.0;
+        }
+    }
+
+    /// Stay here while the user is busy with it: a walk ends, a rest goes on.
+    pub fn hold(&mut self) {
+        if self.pinned {
+            return;
+        }
+        if self.state == State::Walk && self.hop() == 0.0 {
+            self.set(State::Idle);
+        }
+        if self.state == State::Idle {
+            (self.t, self.bored) = (0.0, false);
         }
     }
 
@@ -349,7 +364,7 @@ impl Pet {
             }
             State::Hang => Frame { legs: Legs::Up, shadow: 0, thread: true, ..base },
             State::Swing => Frame { legs: Legs::Up, eyes: if self.t < SHOOT { Eyes::Squint } else { Eyes::Happy }, shadow: 0, ..base },
-            State::Held => Frame { legs: Legs::Up, eyes: if self.t < 0.5 { Eyes::Wide } else { Eyes::Open }, shadow: 0, thread: true, ..base },
+            State::Held => Frame { legs: Legs::Up, eyes: if self.t < 0.5 { Eyes::Wide } else { Eyes::Open }, shadow: 0, thread: !self.lively, ..base },
             State::Air => Frame { legs: Legs::Up, eyes: if self.vy > 0.0 { Eyes::Wide } else { Eyes::Open }, shadow: 0, ..base },
         }
     }
@@ -491,6 +506,28 @@ mod tests {
         }
         assert_eq!((p.x, p.state), (700.0, State::Idle));
         assert!(top > 6.5 && !moved_on_ground, "top {top}");
+    }
+
+    #[test]
+    fn a_lively_pet_never_shows_a_strand_and_stays_while_held() {
+        let mut p = Pet::new(500.0, 0.0);
+        p.lively = true;
+        for s in ALL.into_iter().chain([State::Air, State::Held]) {
+            p.set(s);
+            assert!(!p.frame().thread && p.state != State::Hang, "{s:?}");
+        }
+        p.walk_to(900.0);
+        let mut rng = Rng::new(5);
+        for _ in 0..60 {
+            p.step(1.0 / 60.0, FLOOR, 3.0, &mut rng);
+            p.hold();
+        }
+        let x = p.x;
+        for _ in 0..1200 {
+            p.step(1.0 / 60.0, FLOOR, 3.0, &mut rng);
+            p.hold();
+        }
+        assert_eq!((p.x, p.state), (x, State::Idle));
     }
 
     #[test]
