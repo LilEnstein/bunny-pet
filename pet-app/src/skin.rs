@@ -28,12 +28,13 @@ pub struct Skin {
     pub lively: bool, // hops instead of walking, uses no silk, and plays acts, also between lines
     pub rope: [u8; 3], // BGR
     pub web: bool,     // a web shows where the strand sticks
+    pub fine: i32, // grid pixels per sprite pixel
     pub grid: fn(Frame) -> Vec<u8>,
     pub colour: fn(u8) -> Option<[u8; 4]>,
     pub keep: &'static [u8], // grid colours the colour slider leaves alone
     pub hue: u16,            // of its main colour, in degrees: where the slider starts
     pub top: i32, // sprite row above which the bubble sits
-    pub face: (i32, i32, i32), // in the 1× sprite, for the tray icon: left, top, side
+    pub face: (i32, i32, i32), // in the grid, for the tray icon: left, top, side
 }
 
 #[cfg(not(feature = "solo"))]
@@ -99,6 +100,7 @@ static SPIDER: Skin = Skin {
     lively: false,
     rope: [0xe6, 0xd1, 0xc9], // #C9D1E6
     web: true,
+    fine: 1,
     grid: sprite::spider::grid,
     colour: sprite::spider::colour,
     keep: b"KWS",
@@ -146,6 +148,7 @@ static PIG: Skin = Skin {
     lively: false,
     rope: [0x66, 0xa5, 0xd9], // #D9A566
     web: false,
+    fine: 1,
     grid: sprite::pig::grid,
     colour: sprite::pig::colour,
     keep: b"KWYS",
@@ -193,6 +196,9 @@ static BUNNY: Skin = Skin {
         ("Sang chảnh xíu thôi à!", Act::Wink),
         ("Đừng nhìn em hoài mà~", Act::Shy),
         ("Uống nước đi, em lo á!", Act::Love),
+        ("Spidey nhắn tim cho em nè!", Act::Phone),
+        ("Ơ, anh Nhện nhắn tin nè~", Act::Phone),
+        ("Đọc xong tim em rớt luôn!", Act::Phone),
     ],
     hello: ("Hé lô, nhớ em hông?", Act::Shiny),
     full: "Chật quá, em dỗi á!",
@@ -203,9 +209,10 @@ static BUNNY: Skin = Skin {
     lively: true,
     rope: [0xd6, 0xc6, 0xff], // #FFC6D6
     web: false,
+    fine: sprite::bunny::FINE,
     grid: sprite::bunny::grid,
     colour: sprite::bunny::colour,
-    keep: b"WHhYyGDdLRrVT", // hearts, stars, jewel, carrot, tears
+    keep: b"WHhjYyuGgaDdqLRrAVUTtxSs1234", // hearts, stars, jewel, carrot, tears, phone, Spidey
     hue: 340,
     top: 4,
     face: sprite::bunny::FACE,

@@ -37,6 +37,7 @@ pub enum Act {
     Plead,  // wants to be spoiled
     Wink,   // shows off the diamond
     Shy,
+    Phone, // reads a message full of hearts from Spidey
 }
 
 /// Everything that decides one picture. Small and hashable, so frames can be cached.
@@ -59,6 +60,7 @@ impl Frame {
 }
 
 /// Pixels of the frame in the user's colour, `s` screen pixels per sprite pixel: (GW*s) × (GH*s) premultiplied BGRA.
+/// A finer grid that does not fit `s` evenly shares the screen pixels on its edges.
 pub fn render(skin: &Skin, f: Frame, hue: u8, s: i32) -> Vec<u8> {
     let (w, h) = (GW * s, GH * s);
     let mut px = vec![0u8; (w * h * 4) as usize];
@@ -72,16 +74,26 @@ pub fn render(skin: &Skin, f: Frame, hue: u8, s: i32) -> Vec<u8> {
         }
     }
     let g = (skin.grid)(f);
-    for gy in 0..GH {
-        for gx in 0..GW {
-            let key = g[(gy * GW + gx) as usize];
-            let Some(c) = (skin.colour)(key) else { continue };
-            let c = if skin.keep.contains(&key) { c } else { custom::tint(c, hue) };
-            for y in gy * s..(gy + 1) * s {
-                let at = ((y * w + gx * s) * 4) as usize;
-                for p in px[at..at + (s * 4) as usize].chunks_mut(4) {
-                    p.copy_from_slice(&c);
+    let n = skin.fine;
+    let mut ink = [None; 256];
+    for (key, c) in (0..=255).zip(&mut ink) {
+        *c = (skin.colour)(key).map(|c| if skin.keep.contains(&key) { c } else { custom::tint(c, hue) });
+    }
+    // each screen pixel is the mean of n × n samples of the grid
+    for y in 0..h {
+        for x in 0..w {
+            let at = ((y * w + x) * 4) as usize;
+            let under = px[at + 3] as u32;
+            let mut sum = [0u32; 4];
+            for i in 0..n * n {
+                let (gx, gy) = ((x * n + i % n) / s, (y * n + i / n) / s);
+                match ink[g[(gy * GW * n + gx) as usize] as usize] {
+                    Some(c) => sum.iter_mut().zip(c).for_each(|(a, v)| *a += v as u32),
+                    None => sum[3] += under,
                 }
+            }
+            for (p, v) in px[at..at + 4].iter_mut().zip(sum) {
+                *p = (v / (n * n) as u32) as u8;
             }
         }
     }
@@ -129,8 +141,9 @@ mod tests {
 
     #[test]
     fn standing_feet_touch_the_feet_row_and_hops_lift_them() {
-        for grid in PETS.map(|p| p.grid) {
-            let lowest = |f: Frame| (0..GH).rev().find(|&y| (0..GW).any(|x| grid(f)[(y * GW + x) as usize] == b'b')).unwrap();
+        for p in PETS {
+            let w = GW * p.fine;
+            let lowest = |f: Frame| (p.grid)(f).iter().rposition(|&c| c == b'b').unwrap() as i32 / w / p.fine;
             assert_eq!(lowest(Frame::REST), Y0 + 24);
             assert_eq!(lowest(Frame { rig: -4, ..Frame::REST }), Y0 + 20);
         }
@@ -144,11 +157,26 @@ mod tests {
         assert_eq!(px[3], 0, "corner stays transparent, so clicks pass through");
     }
 
+    #[test]
+    fn a_finer_grid_keeps_its_colours_when_it_fits_and_stays_premultiplied_when_it_does_not() {
+        for p in PETS {
+            for s in 1..=9 {
+                let px = render(p, Frame::REST, 0, s);
+                assert_eq!(px.len(), (GW * s * GH * s * 4) as usize);
+                assert!(px.chunks(4).all(|c| c[..3].iter().all(|v| *v <= c[3])));
+                if s % p.fine == 0 {
+                    let ink: std::collections::HashSet<_> = (0..=255).filter_map(p.colour).collect();
+                    assert!(px.chunks(4).all(|c| (c[0], c[1], c[2]) == (0, 0, 0) || ink.contains(c)));
+                }
+            }
+        }
+    }
+
     #[cfg(any(not(feature = "solo"), feature = "bunny"))]
     #[test]
     fn every_act_of_the_rabbit_looks_different_and_moves_and_the_diamond_always_shows() {
         let mut seen = std::collections::HashSet::new();
-        for act in [Act::Hungry, Act::Carrot, Act::Love, Act::Star, Act::Shiny, Act::Plead, Act::Wink, Act::Shy] {
+        for act in [Act::Hungry, Act::Carrot, Act::Love, Act::Star, Act::Shiny, Act::Plead, Act::Wink, Act::Shy, Act::Phone] {
             let steps: std::collections::HashSet<_> = (0..8).map(|tick| bunny::grid(Frame { act, tick, ..Frame::REST })).collect();
             assert!(steps.len() >= 2, "{act:?} stands still");
             for g in steps {

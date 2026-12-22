@@ -538,8 +538,9 @@ impl App {
             let hue = b.custom.hue;
             if b.shown != Some((hue, f)) {
                 let img = self.pictures.entry((hue, f)).or_insert_with(|| {
-                    // one point per sprite pixel; the layer enlarges it
-                    picture(&sprite::render(skin::now(), f, hue, 1), sprite::GW, sprite::GH).unwrap_or_else(|| NSImage::new())
+                    // one point per pixel of the art; the layer enlarges it
+                    let n = skin::now().fine;
+                    picture(&sprite::render(skin::now(), f, hue, n), sprite::GW * n, sprite::GH * n).unwrap_or_else(|| NSImage::new())
                 });
                 let img: &AnyObject = img;
                 unsafe { b.layer.setContents(Some(img)) };
@@ -671,13 +672,14 @@ fn edit_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
 
 /// The face for the menu bar.
 fn face() -> Option<Retained<NSImage>> {
-    let (x0, y0, side) = skin::now().face;
-    let art = sprite::render(skin::now(), Frame::REST, 0, 1);
+    let skin = skin::now();
+    let (x0, y0, side) = skin.face;
+    let art = sprite::render(skin, Frame::REST, 0, skin.fine);
     let mut px = Vec::new();
     // each pixel twice, so it stays crisp when the bar shrinks it
     for y in 0..side * 2 {
         for x in 0..side * 2 {
-            let at = (((y0 + y / 2) * sprite::GW + x0 + x / 2) * 4) as usize;
+            let at = (((y0 + y / 2) * sprite::GW * skin.fine + x0 + x / 2) * 4) as usize;
             px.extend_from_slice(&art[at..at + 4]);
         }
     }

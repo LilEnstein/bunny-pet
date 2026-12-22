@@ -323,7 +323,7 @@ impl Pet {
         let breathe = if phase(2.4, c) >= 0.5 { 1 } else { 0 };
         let base = Frame { look: self.look, body: (0, breathe), eyes: if blink { Eyes::Blink } else { Eyes::Open }, ..Frame::REST };
         match self.state {
-            State::Idle if self.act != Act::None => Frame { act: self.act, tick: (self.act_t * 7.0) as u8 % 8, look: (0, 0), eyes: Eyes::Open, ..base },
+            State::Idle if self.act != Act::None => Frame { act: self.act, tick: (self.act_t * 7.0) as u8 % if self.act == Act::Phone { 32 } else { 8 }, look: (0, 0), eyes: Eyes::Open, ..base },
             State::Idle if self.lively => {
                 let glint = phase(3.2, c);
                 let tick = if glint < 0.04 || (0.10..0.14).contains(&glint) { 1 } else if glint < 0.10 { 2 } else if phase(7.3, c) > 0.97 { 3 } else { 0 };
