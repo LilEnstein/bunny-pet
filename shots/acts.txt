@@ -1,0 +1,24 @@
+start: 1 screens, floor 995, x 0..1920
+0.1s line 0: Hungry
+3.3s line 1: Hungry
+6.6s line 2: Hungry
+9.8s line 3: Carrot
+13.0s line 4: Carrot
+16.2s line 5: Carrot
+19.5s line 6: Plead
+22.7s line 7: Plead
+25.9s line 8: Plead
+29.2s line 9: Plead
+32.5s line 10: Love
+35.7s line 11: Love
+39.0s line 12: Star
+42.3s line 13: Star
+45.5s line 14: Shiny
+48.8s line 15: Shiny
+52.0s line 16: Wink
+55.2s line 17: Wink
+58.5s line 18: Shy
+61.7s line 19: Love
+64.9s line 20: Phone
+68.2s line 21: Phone
+exit 0

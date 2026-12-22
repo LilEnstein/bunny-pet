@@ -1,0 +1,8 @@
+start: 1 screens, floor 995, x 0..1920
+0.1s line 0: Hungry
+7.0s line 1: Hungry
+15.3s line 2: Hungry
+18.6s line 3: Carrot
+21.8s line 4: Carrot
+25.1s line 5: Carrot
+start: 1 screens, floor 995, x 0..1920

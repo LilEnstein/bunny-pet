@@ -1,0 +1,34 @@
+ok   one pet [(1132.0, 890.0, 117.0, 108.0)]
+ok   held in the air [(832.0, 671.0, 117.0, 108.0)]
+ok   back on the floor [(833.0, 890.0, 117.0, 108.0)]
+ok   double click adds a pet [(1052.0, 890.0, 117.0, 108.0), (833.0, 890.0, 117.0, 108.0)]
+ok   no button away from the pets [(1052.0, 890.0, 117.0, 108.0), (833.0, 890.0, 117.0, 108.0)]
+ok   button beside the pet (1145.0, 912.0, 28.0, 28.0) [(1052.0, 890.0, 117.0, 108.0), (833.0, 890.0, 117.0, 108.0)]
+ok   panel opens [(1052.0, 890.0, 117.0, 108.0), (833.0, 890.0, 117.0, 108.0)]
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>pets</key>
+	<string>0	
+20	Nhớ uống nước nha!
+</string>
+</dict>
+</plist>
+
+ok   colour and sentence saved, Cmd+A works [(1052.0, 890.0, 117.0, 108.0), (833.0, 890.0, 117.0, 108.0)]
+ok   Esc closes it [(1052.0, 890.0, 117.0, 108.0), (833.0, 890.0, 117.0, 108.0)]
+ok   button beside the pet (1145.0, 912.0, 28.0, 28.0) [(1052.0, 890.0, 117.0, 108.0), (833.0, 890.0, 117.0, 108.0)]
+ok   the panel's button puts one away [(833.0, 890.0, 117.0, 108.0)]
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>pets</key>
+	<string>0	
+0	
+</string>
+</dict>
+</plist>
+
+ok   both come back after a restart [(1013.0, 890.0, 117.0, 108.0), (925.0, 874.0, 117.0, 108.0)]
